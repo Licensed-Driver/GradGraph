@@ -130,6 +130,20 @@ namespace GradGraph
         /// <returns>A new GradVal that contains the exact value, gradient, and Hessian of this GradVal Cosined</returns>
         public GradVal Cos() => Chain(Math.Cos(Value), -Math.Sin(Value), -Math.Cos(Value));
 
+        /// <summary>
+        /// Calculates a new GradVal holding the Tangent of this GradVal.
+        /// COntinues the gradient and Hessian through the first and second derivative of the Tangent function.
+        /// </summary>
+        /// <returns>A new GradVal that contains the exact value, gradient, and Hessian of the Tangent of this GradVal</returns>
+        public GradVal Tan()
+        {
+            var cos = Math.Cos(Value);
+            var cos2 = cos*cos;
+            var sec = 1/cos2;
+            var tan = Math.Tan(Value);
+            return Chain(tan, 1/cos2, 2*sec*tan);
+        }
+
         // All operations involving scalars
         /// <summary>
         /// Unary negative operator. Makes value negative, preserving gradient and Hessian

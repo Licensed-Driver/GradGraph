@@ -67,5 +67,43 @@ namespace GradGraph
         /// <returns>A new GradVector containing new GradVals that contain the resulting Sin and associated derivs.</returns>
         public static GradVector Sin(GradVector vec) =>
             vec.Map(Sin);
+
+        /// <summary>
+        /// Calculate Cos in Radians.
+        /// Automatically tracks gradient and Hessian.
+        /// </summary>
+        /// <param name="val">Value to Cos</param>
+        /// <returns>A new GradVal containing the Cosined value</returns>
+        public static GradVal Cos(GradVal val) =>
+            val.Cos();
+
+        /// <summary>
+        /// Calculate the Cos in Radians across the given Vector.
+        /// Automatically tracking gradient and Hessian.
+        /// Clones the values to a new GradVector and GradVals.
+        /// </summary>
+        /// <param name="vec">The Vector to be used to calculate the new GradVals.</param>
+        /// <returns>A new GradVector containing new GradVals that contain the resulting Cos and associated derivs.</returns>
+        public static GradVector Cos(GradVector vec) =>
+            vec.Map(Cos);
+        
+        /// <summary>
+        /// Calculate Tan in Radians.
+        /// Automatically tracks gradient and Hessian.
+        /// </summary>
+        /// <param name="val">Value to Tan</param>
+        /// <returns>A new GradVal containing the Tangent value</returns>
+        public static GradVal Tan(GradVal val) =>
+            val.Tan();
+
+        /// <summary>
+        /// Calculate the Tan in Radians across the given Vector.
+        /// Automatically tracking gradient and Hessian.
+        /// Clones the values to a new GradVector and GradVals.
+        /// </summary>
+        /// <param name="vec">The Vector to be used to calculate the new GradVals.</param>
+        /// <returns>A new GradVector containing new GradVals that contain the resulting Tan and associated derivs.</returns>
+        public static GradVector Tan(GradVector vec) =>
+            vec.Map(Tan);
     }
 }
