@@ -117,6 +117,150 @@ namespace GradGraph
         }
 
         /// <summary>
+        /// Applies the chain rule for a scalar function with value f, derivative df, and second derivative d2f
+        /// </summary>
+        /// <param name="partials">The output value, first, and second derivatives of the function.</param>
+        /// <returns>A new GradVal with the value, gradient, and Hessian fully calculated during the forward computation.</returns>
+        public GradVal Chain(Partials1 partials) => Chain(partials.Value, partials.FirstDeriv, partials.SecondDeriv);
+
+        /// <summary>
+        /// Applies the chain rule for a univariate function that produces the output, first, and second derivatives stored in <paramref name="partials"/>
+        /// </summary>
+        /// <param name="val">The value passed through the function</param>
+        /// <param name="partials">The resulting value, first, and second derivatives of the function</param>
+        /// <returns>New GradVal that maintains exact gradient and Hessian</returns>
+        public static GradVal Chain(GradVal val, Partials1 partials) => val.Chain(partials);
+
+        /// <summary>
+        /// Applies the chain rule for a bivariate function with value f, first derivatives dfa and dfb, and second derivative dfaa, dfbb, dfab.
+        /// Two allocations.
+        /// </summary>
+        /// <param name="a">Left value of the function to be chained</param>
+        /// <param name="b">Right value of the function to be chained</param>
+        /// <param name="f">The output value of the bivariate function</param>
+        /// <param name="dfa">Value of the derivative of f with respect to <paramref name="a"/></param>
+        /// <param name="dfb">Value of the derivative of f with respect to <paramref name="b"/></param>
+        /// <param name="dfaa">Value of the second derivative of f with respect to <paramref name="a"/> and <paramref name="a"/></param>
+        /// <param name="dfbb">Value of the second derivative of f with respect to <paramref name="b"/> and <paramref name="b"/></param>
+        /// <param name="dfab">Value of the second derivative of f with respect to <paramref name="a"/> and <paramref name="b"/></param>
+        /// <returns>A new GradVal instance containing the correct value, gradient, and hessian.</returns>
+        public static GradVal Chain2(GradVal a, GradVal b, double f, double dfa, double dfb, double dfaa, double dfbb, double dfab)
+        {
+            // Hessian can't be null if gradient isn't null, and chain returns null for constant, so double constant is handled
+            if (a._gradient == null) return b.Chain(f, dfb, dfbb);
+            if (b._gradient == null) return a.Chain(f, dfa, dfaa);
+
+            if (a.Length != b.Length) throw new ArgumentException($"Cannot chain two GradVals from differing input spaces of size {a.Length} and {b.Length}");
+
+            var n = a.Length;
+            var retGrad = new double[n];
+            var retHess = new double[n*n];
+
+            // Compute the whole thang
+            for (int i = 0; i < n; i++)
+            {
+                retGrad[i] = dfa * a._gradient[i] + dfb * b._gradient[i];
+                for (int j = i; j < n; j++)
+                {
+                    var hessIndex = i * n + j;
+                    var scaledHess = dfa * a._hessian[hessIndex] + dfb * b._hessian[hessIndex];
+                    var aOuter = a._gradient[i] * a._gradient[j];
+                    var bOuter = b._gradient[i] * b._gradient[j];
+                    var abOuter = a._gradient[i] * b._gradient[j] + b._gradient[i] * a._gradient[j];
+                    var scaledOuters = dfaa * aOuter + dfab * abOuter + dfbb * bOuter;
+                    
+                    retHess[hessIndex] = scaledHess + scaledOuters;
+                    if (i != j) retHess[j * n + i] = retHess[hessIndex];    // So we don't waste an assignment on diagonal
+                }
+            }
+
+            return new GradVal(f, retGrad, retHess);
+        }
+
+        /// <summary>
+        /// Applies the chain rule for a bivariate function with value f, first derivatives dfa and dfb, and second derivative dfaa, dfbb, dfab.
+        /// Two allocations.
+        /// </summary>
+        /// <param name="a">Left value of the function to be chained</param>
+        /// <param name="b">Right value of the function to be chained</param>
+        /// <param name="partials">Output value and partial derivatives of the function.</param>
+        /// <returns>A new GradVal instance containing the correct value, gradient, and hessian.</returns>
+        public static GradVal Chain2(GradVal a, GradVal b, Partials2 partials) =>
+            Chain2(a, b, partials.Value, partials.FirstDerivs[0], partials.FirstDerivs[1], partials.SecondDeriv[0], partials.SecondDeriv[1], partials.SecondDeriv[2]);
+
+        /// <summary>
+        /// Apply chain rule to N input <paramref name="vals"/> for a function that results in <paramref name="partials"/>
+        /// </summary>
+        /// <param name="vals">The values that were passed into the function</param>
+        /// <param name="partials">The output value, first, and second derivatives of the function in question.</param>
+        /// <returns>A new GradVal containing the function outpu value, exact gradient, and exact Hessian.</returns>
+        /// <exception cref="ArgumentException">Thrown if the amount of <paramref name="vals"/> doesn't match the input count of the function.</exception>
+        internal static GradVal ChainN(ReadOnlySpan<GradVal> vals, PartialsN partials)
+        {
+
+            int k = partials.InputCount;
+            if (vals.Length != k) throw new ArgumentException($"Expected {k} inputs, but got {vals.Length}");         
+            int n = partials.Length;
+
+            // Return constant for all constant input
+            if (n == 0) return new GradVal(partials.Value);
+
+            var retGrad = new double[n];
+            var retHess = new double[n*n];
+            int size = n * vals.Length;
+            var w = size <= 256 ? stackalloc double[size] : new double[size];   // faster on stack but guard against overflow
+
+            //ref once for better access
+            var df = partials.FirstDerivs;
+            var d2f = partials.SecondDerivs;
+
+            // Calculate the term that doesn't depend on k in the hessian so we save some time
+            // This specific equation is really annoying to try to understand from regular notation
+            // the rest are fine, but this one is killing me
+            // Okay so w is a set of the same number of vectors as vals
+            // and each vector is of the same input space so partials.Length
+            for (int i = 0; i < k; i++)
+            {
+                if (vals[i]._gradient == null) continue;
+                for (int j=0; j < k; j++)
+                {
+                    var gj = vals[j]._gradient;
+                    double fij = d2f[i * k + j];
+                    if (gj == null || fij == 0) continue;
+                    for (int q = 0; q < n; q++)
+                        w[i * n + q] += fij * gj[q];
+                }
+            }
+
+            // for each value, add it's part of the chain rule to the gradient and hessian
+            for (int p = 0; p < n; p++)
+            {
+                // Only need this once so we do it before
+                for (int i = 0; i < k; i++)
+                {
+                    // Just skip constants
+                    if (vals[i].Length == 0) continue;
+                    retGrad[p] += df[i] * vals[i]._gradient[p];
+                }
+                // This part is still kinda confusing to me but does seem correct
+                for (int q = p; q < n; q++)
+                {
+                    double sum = 0;
+                    for (int i = 0; i < k; i++)
+                    {
+                        // Just skip constants
+                        if (vals[i].Length == 0) continue;
+                        sum += df[i] * vals[i]._hessian[p * n + q]
+                            + vals[i]._gradient[p] * w[i * n + q];
+                    }
+                    retHess[p * n + q] = retHess[q * n + p] = sum;
+                }
+            }
+
+            return new GradVal(partials.Value, retGrad, retHess);
+        }
+
+        /// <summary>
         /// Calculate a new GradVal holding the Sine of this GradVal.
         /// Continues the gradient and Hessian through the first and second derivative of the Sine function.
         /// </summary>
