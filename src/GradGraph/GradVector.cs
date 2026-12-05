@@ -213,7 +213,7 @@ namespace GradGraph
         /// </summary>
         /// <param name="func">Function that takes in and outputs a GradVal to apply a singular transformation.</param>
         /// <returns>A new GradVector containing the transformed GradVals</returns>
-        public GradVector Apply(Func<GradVal, GradVal> func) =>
+        public GradVector Map(Func<GradVal, GradVal> func) =>
             new GradVector(Values.Select(func));
 
         // Operator definitions for Vector-Vector operations. Does not include * or / since they aren't well defined generally, they are kept as seperate functions.

@@ -66,6 +66,6 @@ namespace GradGraph
         /// <param name="vec">The Vector to be used to calculate the new GradVals.</param>
         /// <returns>A new GradVector containing new GradVals that contain the resulting Sin and associated derivs.</returns>
         public static GradVector Sin(GradVector vec) =>
-            vec.Apply(Sin);
+            vec.Map(Sin);
     }
 }
