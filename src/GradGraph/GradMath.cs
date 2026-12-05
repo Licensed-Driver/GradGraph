@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography.X509Certificates;
 
 namespace GradGraph
 {
@@ -210,5 +211,325 @@ namespace GradGraph
         /// <returns>A new GradVector containing new GradVals that contain the resulting Tan and associated derivs.</returns>
         public static GradVector Tan(GradVector vec) =>
             vec.Map(Tan);
+
+        /// <summary>
+        /// Calculate the angle in Radians of the point (<paramref name="x"/>, <paramref name="y"/>) from the positive x axis.
+        /// Automatically tracks gradient and Hessian through both inputs.
+        /// </summary>
+        /// <param name="y">The y coordinate</param>
+        /// <param name="x">The x coordinate</param>
+        /// <returns>A new GradVal containing the angle, in the range (-pi, pi]</returns>
+        /// <remarks>Same argument order as Math.Atan2. At the origin the derivatives are NaN.</remarks>
+        public static GradVal Atan2(GradVal y, GradVal x)
+        {
+            double a = y.Value, b = x.Value;
+            double r2 = a * a + b * b;
+            double r4 = r2 * r2;
+            double twoAB = 2 * a * b;
+
+            return GradVal.Chain2(y, x,
+                Math.Atan2(a, b),
+                b / r2, -a / r2,
+                -twoAB / r4, twoAB / r4,
+                (a * a - b * b) / r4);
+        }
+
+        /// <summary>
+        /// Calculate the length of the hypotenuse, √(<paramref name="a"/>² + <paramref name="b"/>²).
+        /// Automatically tracks gradient and Hessian through both inputs.
+        /// </summary>
+        /// <param name="a">First side length</param>
+        /// <param name="b">Second side length</param>
+        /// <returns>A new GradVal containing the hypotenuse length</returns>
+        /// <remarks>At the origin the value is 0 but the derivatives are NaN.</remarks>
+        public static GradVal Hypot(GradVal a, GradVal b)
+        {
+            double av = a.Value, bv = b.Value;
+            double h = Math.Sqrt(av * av + bv * bv);
+            double h3 = h * h * h;
+
+            return GradVal.Chain2(a, b,
+                h,
+                av / h, bv / h,
+                bv * bv / h3, av * av / h3,
+                -av * bv / h3);
+        }
+
+        /// <summary>
+        /// Calculate <paramref name="x"/> to the given <paramref name="power"/>.
+        /// Automatically tracks gradient and Hessian.
+        /// </summary>
+        /// <remarks>This is a static wrapper for the member method GradVal.Pow(double) which performs the same function.</remarks>
+        /// <param name="x">Value to raise</param>
+        /// <param name="power">Power to raise <paramref name="x"/> to</param>
+        /// <returns>A new GradVal containing <paramref name="x"/> to the <paramref name="power"/></returns>
+        public static GradVal Pow(GradVal x, double power) => x.Pow(power);
+
+        /// <summary>
+        /// Calculate <paramref name="x"/> to the given <paramref name="power"/>, where the power is also a GradVal.
+        /// Automatically tracks gradient and Hessian through both.
+        /// </summary>
+        /// <remarks>This is a static wrapper for the member method GradVal.Pow(GradVal) which performs the same function.</remarks>
+        /// <param name="x">Value to raise</param>
+        /// <param name="power">Power to raise <paramref name="x"/> to</param>
+        /// <returns>A new GradVal containing <paramref name="x"/> to the <paramref name="power"/></returns>
+        public static GradVal Pow(GradVal x, GradVal power) => x.Pow(power);
+
+        /// <summary>
+        /// Calculate the constant <paramref name="b"/> to the given <paramref name="power"/>.
+        /// Automatically tracks gradient and Hessian.
+        /// </summary>
+        /// <param name="b">Constant base</param>
+        /// <param name="power">Power to raise <paramref name="b"/> to</param>
+        /// <returns>A new GradVal containing <paramref name="b"/> to the <paramref name="power"/></returns>
+        /// <remarks>Derivatives are NaN for b &lt;= 0 since ln(b) isn't defined there, even if the value itself is</remarks>
+        public static GradVal Pow(double b, GradVal power)
+        {
+            var exp = Math.Pow(b, power.Value);
+            var ln = Math.Log(b);
+            return power.Chain(exp, exp * ln, exp*ln*ln);
+        }
+
+        /// <summary>
+        /// Static wrapper for GradVal.Exp().
+        /// </summary>
+        /// <param name="x">Value to Exp</param>
+        /// <returns>A new GradVal containing the result of GradVal.Exp()</returns>
+        public static GradVal Exp(GradVal x) =>
+            x.Exp();
+
+        /// <summary>
+        /// Applies GradVal.Exp() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Exp</param>
+        /// <returns>A new GradVector containing the result of GradVal.Exp() for each element</returns>
+        public static GradVector Exp(GradVector vec) =>
+            vec.Map(Exp);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Log().
+        /// </summary>
+        /// <param name="x">Value to Log</param>
+        /// <returns>A new GradVal containing the result of GradVal.Log()</returns>
+        public static GradVal Log(GradVal x) =>
+            x.Log();
+
+        /// <summary>
+        /// Applies GradVal.Log() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Log</param>
+        /// <returns>A new GradVector containing the result of GradVal.Log() for each element</returns>
+        public static GradVector Log(GradVector vec) =>
+            vec.Map(Log);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Log(double).
+        /// </summary>
+        /// <param name="x">Value to Log</param>
+        /// <param name="b">Base of the logarithm</param>
+        /// <returns>A new GradVal containing the result of GradVal.Log(double)</returns>
+        public static GradVal Log(GradVal x, double b) =>
+            x.Log(b);
+
+        /// <summary>
+        /// Applies GradVal.Log(double) across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Log</param>
+        /// <param name="b">Base of the logarithm</param>
+        /// <returns>A new GradVector containing the result of GradVal.Log(double) for each element</returns>
+        public static GradVector Log(GradVector vec, double b) =>
+            vec.Map(x => x.Log(b));
+
+        /// <summary>
+        /// Static wrapper for GradVal.Sqrt().
+        /// </summary>
+        /// <param name="x">Value to Sqrt</param>
+        /// <returns>A new GradVal containing the result of GradVal.Sqrt()</returns>
+        public static GradVal Sqrt(GradVal x) =>
+            x.Sqrt();
+
+        /// <summary>
+        /// Applies GradVal.Sqrt() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Sqrt</param>
+        /// <returns>A new GradVector containing the result of GradVal.Sqrt() for each element</returns>
+        public static GradVector Sqrt(GradVector vec) =>
+            vec.Map(Sqrt);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Cbrt().
+        /// </summary>
+        /// <param name="x">Value to Cbrt</param>
+        /// <returns>A new GradVal containing the result of GradVal.Cbrt()</returns>
+        public static GradVal Cbrt(GradVal x) =>
+            x.Cbrt();
+
+        /// <summary>
+        /// Applies GradVal.Cbrt() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Cbrt</param>
+        /// <returns>A new GradVector containing the result of GradVal.Cbrt() for each element</returns>
+        public static GradVector Cbrt(GradVector vec) =>
+            vec.Map(Cbrt);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Square().
+        /// </summary>
+        /// <param name="x">Value to Square</param>
+        /// <returns>A new GradVal containing the result of GradVal.Square()</returns>
+        public static GradVal Square(GradVal x) =>
+            x.Square();
+
+        /// <summary>
+        /// Applies GradVal.Square() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Square</param>
+        /// <returns>A new GradVector containing the result of GradVal.Square() for each element</returns>
+        public static GradVector Square(GradVector vec) =>
+            vec.Map(Square);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Reciprocal().
+        /// </summary>
+        /// <param name="x">Value to Reciprocal</param>
+        /// <returns>A new GradVal containing the result of GradVal.Reciprocal()</returns>
+        public static GradVal Reciprocal(GradVal x) =>
+            x.Reciprocal();
+
+        /// <summary>
+        /// Applies GradVal.Reciprocal() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Reciprocal</param>
+        /// <returns>A new GradVector containing the result of GradVal.Reciprocal() for each element</returns>
+        public static GradVector Reciprocal(GradVector vec) =>
+            vec.Map(Reciprocal);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Asin().
+        /// </summary>
+        /// <param name="x">Value to Asin</param>
+        /// <returns>A new GradVal containing the result of GradVal.Asin()</returns>
+        public static GradVal Asin(GradVal x) =>
+            x.Asin();
+
+        /// <summary>
+        /// Applies GradVal.Asin() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Asin</param>
+        /// <returns>A new GradVector containing the result of GradVal.Asin() for each element</returns>
+        public static GradVector Asin(GradVector vec) =>
+            vec.Map(Asin);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Acos().
+        /// </summary>
+        /// <param name="x">Value to Acos</param>
+        /// <returns>A new GradVal containing the result of GradVal.Acos()</returns>
+        public static GradVal Acos(GradVal x) =>
+            x.Acos();
+
+        /// <summary>
+        /// Applies GradVal.Acos() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Acos</param>
+        /// <returns>A new GradVector containing the result of GradVal.Acos() for each element</returns>
+        public static GradVector Acos(GradVector vec) =>
+            vec.Map(Acos);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Atan().
+        /// </summary>
+        /// <param name="x">Value to Atan</param>
+        /// <returns>A new GradVal containing the result of GradVal.Atan()</returns>
+        public static GradVal Atan(GradVal x) =>
+            x.Atan();
+
+        /// <summary>
+        /// Applies GradVal.Atan() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Atan</param>
+        /// <returns>A new GradVector containing the result of GradVal.Atan() for each element</returns>
+        public static GradVector Atan(GradVector vec) =>
+            vec.Map(Atan);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Sinh().
+        /// </summary>
+        /// <param name="x">Value to Sinh</param>
+        /// <returns>A new GradVal containing the result of GradVal.Sinh()</returns>
+        public static GradVal Sinh(GradVal x) =>
+            x.Sinh();
+
+        /// <summary>
+        /// Applies GradVal.Sinh() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Sinh</param>
+        /// <returns>A new GradVector containing the result of GradVal.Sinh() for each element</returns>
+        public static GradVector Sinh(GradVector vec) =>
+            vec.Map(Sinh);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Cosh().
+        /// </summary>
+        /// <param name="x">Value to Cosh</param>
+        /// <returns>A new GradVal containing the result of GradVal.Cosh()</returns>
+        public static GradVal Cosh(GradVal x) =>
+            x.Cosh();
+
+        /// <summary>
+        /// Applies GradVal.Cosh() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Cosh</param>
+        /// <returns>A new GradVector containing the result of GradVal.Cosh() for each element</returns>
+        public static GradVector Cosh(GradVector vec) =>
+            vec.Map(Cosh);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Tanh().
+        /// </summary>
+        /// <param name="x">Value to Tanh</param>
+        /// <returns>A new GradVal containing the result of GradVal.Tanh()</returns>
+        public static GradVal Tanh(GradVal x) =>
+            x.Tanh();
+
+        /// <summary>
+        /// Applies GradVal.Tanh() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Tanh</param>
+        /// <returns>A new GradVector containing the result of GradVal.Tanh() for each element</returns>
+        public static GradVector Tanh(GradVector vec) =>
+            vec.Map(Tanh);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Sigmoid().
+        /// </summary>
+        /// <param name="x">Value to Sigmoid</param>
+        /// <returns>A new GradVal containing the result of GradVal.Sigmoid()</returns>
+        public static GradVal Sigmoid(GradVal x) =>
+            x.Sigmoid();
+
+        /// <summary>
+        /// Applies GradVal.Sigmoid() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Sigmoid</param>
+        /// <returns>A new GradVector containing the result of GradVal.Sigmoid() for each element</returns>
+        public static GradVector Sigmoid(GradVector vec) =>
+            vec.Map(Sigmoid);
+
+        /// <summary>
+        /// Static wrapper for GradVal.Softplus().
+        /// </summary>
+        /// <param name="x">Value to Softplus</param>
+        /// <returns>A new GradVal containing the result of GradVal.Softplus()</returns>
+        public static GradVal Softplus(GradVal x) =>
+            x.Softplus();
+
+        /// <summary>
+        /// Applies GradVal.Softplus() across the given Vector.
+        /// </summary>
+        /// <param name="vec">The Vector to Softplus</param>
+        /// <returns>A new GradVector containing the result of GradVal.Softplus() for each element</returns>
+        public static GradVector Softplus(GradVector vec) =>
+            vec.Map(Softplus);
     }
 }

@@ -288,11 +288,187 @@ namespace GradGraph
             return Chain(tan, 1/cos2, 2*sec*tan);
         }
 
+        /// <summary>
+        /// Calculates the GradVal exponentiated
+        /// </summary>
+        /// <returns>e^GradVal</returns>
+        public GradVal Exp()
+        {
+            var exp = Math.Exp(Value);
+            return Chain(exp, exp, exp);
+        }
+
+        /// <summary>
+        /// Calculate the natural logarithm of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing logged value and corresponding gradient and Hessian</returns>
+        /// <remarks>Returns NaN for x &lt; 0 and -inf at x == 0 to match Math.Log</remarks>
+        public GradVal Log()
+        {
+            // IEEE mult more stable and cheaper than div so div once then mult
+            var inv = 1/Value;
+            return Chain(Math.Log(Value), inv, -(inv * inv));
+        }
+
+        /// <summary>
+        /// Calculate the logarithm with base <paramref name="b"/> of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing logged value and corresponding gradient and Hessian</returns>
+        /// <remarks>Returns NaN for x &lt; 0 and -inf at x == 0 to match Math.Log</remarks>
+        public GradVal Log(double b)
+        {
+            var lnBase = Math.Log(b);
+            var denom = Value * lnBase; // Saves only one mult but why not right
+            return Chain(Math.Log(Value)/lnBase, 1/denom, -1/(Value * denom));
+        }
+
+        /// <summary>
+        /// Calculate the square root of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing rooted value and corresponding gradient and Hessian</returns>
+        /// <remarks>Returns NaN for x &lt; 0 to match Math.Sqrt. At x = 0 the value is 0 but the derivatives are infinite</remarks>
+        public GradVal Sqrt()
+        {
+            var sqrt = Math.Sqrt(Value);
+            return Chain(sqrt, 1/(2*sqrt), -1/(4*Value*sqrt));
+        }
+
+        /// <summary>
+        /// Calculate the cube root of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing rooted value and corresponding gradient and Hessian</returns>
+        /// <remarks>Defined for negative values, matching Math.Cbrt. At x = 0 the value is 0 but the derivatives are infinite</remarks>
+        public GradVal Cbrt()
+        {
+            var cbrt = Math.Cbrt(Value);
+            var cbrtsqr = 3 * cbrt * cbrt;
+            return Chain(cbrt, 1/cbrtsqr, -2/(cbrtsqr*cbrtsqr*cbrt));
+        }
+
+        /// <summary>
+        /// Calculate the GradVal to the given <paramref name="power"/>
+        /// </summary>
+        /// <param name="power">Power to raise GradVal to</param>
+        /// <returns>GradVal to the <paramref name="power"/></returns>
+        /// <remarks>Negative bases work for integer powers. For non-integer powers they return NaN, matching Math.Pow</remarks>
+        public GradVal Pow(double power) =>
+            Chain(Math.Pow(Value, power), power * Math.Pow(Value, power-1), power*(power-1)*Math.Pow(Value, power-2));
+
+        /// <summary>
+        /// Calculate the square of the GradVal
+        /// </summary>
+        /// <returns>GradVal squared</returns>
+        public GradVal Square() =>
+            Chain(Value * Value, 2 * Value, 2);
+
+        /// <summary>
+        /// Calculate the reciprocal of the GradVal
+        /// </summary>
+        /// <returns>1/GradVal</returns>
+        public GradVal Reciprocal() =>
+            Chain(1/Value, -1/(Value * Value), 2/(Value * Value * Value));
+        
+        /// <summary>
+        /// Calculate the ArcSin of GradVal
+        /// </summary>
+        /// <returns>GradVal containing ASin and respective gradient and Hessian</returns>
+        /// <remarks>Returns NaN outside [-1, 1] to match Math.Asin. At x = +/-1 the derivatives are infinite</remarks>
+        public GradVal Asin() =>
+            Chain(Math.Asin(Value), 1/Math.Sqrt(1-Value*Value), Value/(Math.Pow(1-Value*Value, 3.0/2.0)));
+        
+        /// <summary>
+        /// Calculate the ArcCos of GradVal
+        /// </summary>
+        /// <returns>GradVal containing ArcCos and respective gradient and Hessian</returns>
+        /// <remarks>Returns NaN outside [-1, 1] to match Math.Acos. At x = +/-1 the derivatives are infinite</remarks>
+        public GradVal Acos() =>
+            Chain(Math.Acos(Value), -1/Math.Sqrt(1-Value*Value), -Value/Math.Pow(1-Value*Value, 3.0/2.0));
+
+        /// <summary>
+        /// Calculates the ArcTan of GradVal
+        /// </summary>
+        /// <returns>ArcTan and corresponding gradient and Hessian</returns>
+        public GradVal Atan()
+        {
+            var valIncSqr = 1+Value*Value;
+            return Chain(Math.Atan(Value), 1/valIncSqr, -2*Value/(valIncSqr*valIncSqr));
+        }
+
+        /// <summary>
+        /// Calculates the hyperbolic Sine of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing Sinh and corresponding gradient and Hessian</returns>
+        public GradVal Sinh() =>
+            Chain(Math.Sinh(Value), Math.Cosh(Value), Math.Sinh(Value));
+
+        /// <summary>
+        /// Calculates the hyperbolic Cosine of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing Cosh and corresponding gradient and Hessian</returns>
+        public GradVal Cosh() =>
+            Chain(Math.Cosh(Value), Math.Sinh(Value), Math.Cosh(Value));
+
+        /// <summary>
+        /// Calculates the hyperbolic Tangent of the GradVal
+        /// </summary>
+        /// <returns>GradVal containing Tanh and corresponding gradient and Hessian</returns>
+        public GradVal Tanh()
+        {
+            var tanh = Math.Tanh(Value);
+            var tanhsqr = 1-tanh*tanh;
+            return Chain(tanh, tanhsqr, -2*tanh*tanhsqr);
+        }
+
+        /// <summary>
+        /// Calculates the logistic Sigmoid of the GradVal, 1 / (1 + e^-x)
+        /// </summary>
+        /// <returns>GradVal containing the Sigmoid and corresponding gradient and Hessian</returns>
+        public GradVal Sigmoid()
+        {
+            var sig = 1/(1+Math.Exp(-Value));
+            return Chain(sig, sig*(1-sig), sig*(1-sig)*(1-2*sig));
+        }
+
+        /// <summary>
+        /// Calculates the Softplus of the GradVal, ln(1 + e^x)
+        /// </summary>
+        /// <returns>GradVal containing the Softplus and corresponding gradient and Hessian</returns>
+        /// <remarks>Computed as max(x, 0) + ln(1 + e^-|x|) so large inputs don't overflow</remarks>
+        public GradVal Softplus()
+        {
+            var sig = 1/(1+Math.Exp(-Value));
+            return Chain(Math.Max(Value, 0) + Math.Log(1 + Math.Exp(-Math.Abs(Value))), sig, sig*(1-sig));   // So we don't overflow on bigger values
+        }
+
+        /// <summary>
+        /// Calculate the GradVal to the given <paramref name="power"/>, where the power is also a GradVal
+        /// </summary>
+        /// <param name="power">Power to raise GradVal to</param>
+        /// <returns>GradVal to the <paramref name="power"/> with gradient and Hessian carried through both</returns>
+        /// <remarks>
+        /// Negative bases are only differentiable for a constant integer power. With a varying power
+        /// the derivatives are NaN, matching Math.Pow. A base of exactly 0 with a varying power also gives NaN derivatives.
+        /// </remarks>
+        public GradVal Pow(GradVal power)
+        {
+            double a = Value, b = power.Value;
+            double lnA = Math.Log(a);
+            double aPowB = Math.Pow(a, b);
+            // Separate Pow calls instead of dividing by a, so a base of 0 stays exact
+            double aPowBm1 = Math.Pow(a, b - 1);
+
+            return Chain2(this, power,
+                aPowB,
+                b * aPowBm1, aPowB * lnA,
+                b * (b - 1) * Math.Pow(a, b - 2), aPowB * lnA * lnA,
+                aPowBm1 * (1 + b * lnA));
+        }
+
         // All operations involving scalars
         /// <summary>
         /// Unary negative operator. Makes value negative, preserving gradient and Hessian
         /// </summary>
-        /// <param name="a">GradVal to negate.</param>
+        /// <param name="a">GradVal to negate</param>
         /// <returns></returns>
         public static GradVal operator -(GradVal a) => new GradVal(-a.Value, Scale(a._gradient, -1), Scale(a._hessian, -1));
         /// <summary>
