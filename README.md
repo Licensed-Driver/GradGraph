@@ -61,10 +61,44 @@ var c = new GradVal(2.0);   // constant (zero gradient)
 |---|---|
 | `GradVal` with `GradVal` | `+` `-` `*` `/` |
 | `GradVal` with `double` | `+` `-` `*` `/` (either side), unary `-` |
-| Functions | `Sin()`, `Cos()` |
+| Functions | `Sin()`, `Cos()`, `Tan()`, `Asin()`, `Acos()`, `Atan()`, `Sinh()`, `Cosh()`, `Tanh()` |
+| | `Exp()`, `Log()`, `Log(b)`, `Sqrt()`, `Cbrt()`, `Square()`, `Reciprocal()`, `Pow(double)`, `Pow(GradVal)` |
+| | `Sigmoid()`, `Softplus()` |
+| Static only (`GradMath`) | `Atan2(y, x)`, `Hypot(a, b)`, `Pow(double, GradVal)` |
 | Comparisons | `<` `>` `<=` `>=` `==` `!=` (compare values only) |
 
+Every function is also in `GradMath` as a static method (`GradMath.Exp(x)`), with a `GradVector` overload that applies it to every element. Add `using static GradGraph.GradMath;` to write them like `System.Math`, e.g. `Exp(x) * Pow(y, 2)`.
+
+Out of domain inputs return `NaN` the same way `System.Math` does, instead of throwing.
+
 All operations return new values to keep mid-function Gradients and Hessians stable mid-equation; a `GradVal` is immutable, and `GetGradient()` / `GetHessian()` return copies.
+
+### Custom functions
+
+For a one-off function, pass the value and derivatives straight to `Chain`:
+
+```csharp
+// f(x) = x³
+GradVal y = x.Chain(x.Value * x.Value * x.Value, 3 * x.Value * x.Value, 6 * x.Value);
+```
+
+For a reusable function, implement `IGradFunc1`, `IGradFunc2` or `IGradFuncN` as a struct. You only fill in the value and the partial derivatives, and `GradMath.Apply` handles the chain rule and the memory.
+
+```csharp
+struct Cube : IGradFunc1
+{
+    public void Evaluate(double a, Partials1 p)
+    {
+        p.SetValue(a * a * a);
+        p.SetFirstDeriv(3 * a * a);
+        p.SetSecondDeriv(6 * a);
+    }
+}
+
+GradVal y = GradMath.Apply(new Cube(), x);
+```
+
+`IGradFuncN` works the but with `PartialsN`, using `SetFirstDeriv(i, ...)` and `SetSecondDeriv(i, j, ...)`, and gets called with `GradMath.Apply(func, a, b, c, ...)`. Anything you don't set gets treated as 0.
 
 ### Vectors and Jacobians
 
@@ -87,12 +121,12 @@ var J = F.GetJacobian();   // 3x2 MathNet Matrix<double>
 | `v.Append(GradVal)` | Append one value, keeping derivatives |
 | `v.Extend(IEnumerable<GradVal>)` | Append several values, keeping derivatives |
 | `GradVector.Concat(a, b)` | Join two vectors, keeping derivatives |
-| `v.Apply(Func<GradVal, GradVal>)` | Apply a function to every element |
+| `v.Map(Func<GradVal, GradVal>)` | Map a function to every element |
 | `v.GetJacobian()` | Matrix of every element's gradient, one row per element |
 | `GradVector.Constants(params double[])` | Vector of constants (zero gradient) |
 | `GradVector.Zeros(n)` | Vector of `n` zero constants |
 | `GradMath.Dot(a, b)` | Dot product as a `GradVal` |
-| `GradMath.Sin(v)` | Element-wise `Sin` |
+| `GradMath.Sin(v)`, `GradMath.Exp(v)`, … | Element-wise version of every function |
 
 `GradVector` also implements `IEnumerable<GradVal>`, so LINQ and `foreach` can enumerate its GradVals.
 
@@ -130,7 +164,7 @@ Because the derivatives are propagated exactly, the results are accurate to floa
 
 ## Limitations
 
-- **Functions:** only `Sin` and `Cos` at the moment. More (`Exp`, `Log`, `Sqrt`, `Pow`, …) are planned.
+- **Vector reductions:** no `Sum`, `Norm`, etc. yet beyond `Dot`. They're planned, and until then you can write them with `IGradFuncN`.
 - **Memory:** each value stores an `n × n` Hessian, so this suits problems with a small number of inputs (tens, not thousands).
 - **Default values:** a `default(GradVal)` has no gradient or Hessian. Thus null gradients and Hessians are treated as constants, and will maintain mathematical accuracy accordingly.
 
